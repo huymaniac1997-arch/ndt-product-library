@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NDT – Thư viện sản phẩm</title>
+<style>
+:root{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#17211b;background:#f4f7f4}
+*{box-sizing:border-box}body{margin:0}.top{background:#173d2a;color:white;padding:22px max(18px,calc((100% - 1120px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px}
+.brand{font-weight:800;font-size:20px}.sub{font-size:12px;color:#cfe1d3;margin-top:3px}
+main{max-width:1120px;margin:24px auto;padding:0 16px}.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+input,select,textarea,button{font:inherit;border-radius:11px;border:1px solid #d8e1d9;padding:12px;background:white}
+input[type=search]{flex:1;min-width:190px}button{cursor:pointer;background:#1d6a40;color:white;border:0;font-weight:650}button.secondary{background:white;color:#245438;border:1px solid #cbd9ce}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.stat,.panel,.product{background:white;border:1px solid #e1e9e2;border-radius:16px;padding:16px}
+.stat b{display:block;font-size:24px;margin-top:6px}.muted{color:#718078;font-size:13px}
+.layout{display:grid;grid-template-columns:230px 1fr;gap:16px;margin-top:18px}.cats button{display:block;width:100%;text-align:left;margin:5px 0;background:transparent;color:#294635}.cats button.active{background:#e8f3eb;color:#155b32}
+.products{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}.product img{width:100%;height:150px;object-fit:cover;border-radius:10px;background:#edf2ed}.product h3{font-size:16px;margin:10px 0 4px}.thumbs{display:flex;gap:5px;margin-top:8px}.thumbs img{width:42px;height:42px;object-fit:cover;border-radius:6px}
+dialog{border:0;border-radius:18px;padding:22px;width:min(560px,calc(100% - 24px));box-shadow:0 20px 70px #0003}dialog::backdrop{background:#10231888}.formgrid{display:grid;gap:10px;margin:14px 0}.formgrid label{font-size:13px;font-weight:650}.formgrid input,.formgrid select,.formgrid textarea{width:100%;margin-top:5px}.actions{display:flex;gap:8px;justify-content:flex-end}.empty{padding:35px;text-align:center;color:#758178;grid-column:1/-1}
+@media(max-width:700px){.layout{grid-template-columns:1fr}.cats{display:flex;overflow:auto;gap:6px}.cats button{white-space:nowrap;width:auto}.stats{grid-template-columns:repeat(3,1fr)}.stat{padding:12px}.stat b{font-size:19px}}
+</style></head>
+<body>
+<header class="top"><div><div class="brand">NDT · THƯ VIỆN SẢN PHẨM</div><div class="sub">Quản lý hình ảnh sản phẩm tập trung</div></div><button id="addBtn">＋ Thêm sản phẩm</button></header>
+<main>
+<section class="stats"><div class="stat"><span class="muted">Tổng sản phẩm</span><b id="countProducts">0</b></div><div class="stat"><span class="muted">Nhóm sản phẩm</span><b id="countCats">5</b></div><div class="stat"><span class="muted">Hình ảnh đã lưu</span><b id="countImages">0</b></div></section>
+<div class="toolbar"><input id="search" type="search" placeholder="Tìm theo tên sản phẩm..."><select id="sort"><option value="new">Mới thêm trước</option><option value="az">Tên A–Z</option></select><button class="secondary" id="refresh">Làm mới</button></div>
+<div class="layout"><aside class="panel cats" id="categories"></aside><section><div class="products" id="products"></div></section></div>
+</main>
+<dialog id="editor"><form method="dialog" id="productForm"><h2 id="dialogTitle">Thêm sản phẩm</h2><div class="formgrid">
+<label>Tên sản phẩm<input id="name" required placeholder="Ví dụ: Humic ..."></label>
+<label>Nhóm sản phẩm<select id="category"><option>Thuốc trừ sâu</option><option>Thuốc trừ bệnh</option><option>Phân bón</option><option>Kích thích sinh trưởng</option><option>Khác</option></select></label>
+<label>Ghi chú<textarea id="notes" rows="3" placeholder="Thành phần, công dụng hoặc ghi chú..."></textarea></label>
+<label>Hình ảnh sản phẩm (có thể chọn nhiều ảnh)<input id="images" type="file" accept="image/*" multiple></label>
+</div><div class="muted" id="imageHelp">Bản chạy thử lưu dữ liệu trong trình duyệt hiện tại. Cần cấu hình Supabase để đồng bộ online giữa nhiều thiết bị.</div><div class="actions" style="margin-top:16px"><button type="button" class="secondary" id="cancel">Hủy</button><button type="submit">Lưu sản phẩm</button></div></form></dialog>
+<script>
+const cats=["Tất cả","Thuốc trừ sâu","Thuốc trừ bệnh","Phân bón","Kích thích sinh trưởng","Khác"];
+let selected="Tất cả", products=JSON.parse(localStorage.getItem("ndt_products")||"[]"), editing=null;
+const $=id=>document.getElementById(id);
+function persist(){localStorage.setItem("ndt_products",JSON.stringify(products))}
+function render(){
+ $("categories").innerHTML=cats.map(c=>`<button class="${selected===c?'active':''}" data-cat="${c}">${c}</button>`).join("");
+ $("categories").querySelectorAll("button").forEach(b=>b.onclick=()=>{selected=b.dataset.cat;render()});
+ const q=$("search").value.toLowerCase();let list=products.filter(p=>(selected==="Tất cả"||p.category===selected)&&p.name.toLowerCase().includes(q));
+ if($("sort").value==="az")list.sort((a,b)=>a.name.localeCompare(b.name,"vi"));else list.sort((a,b)=>b.created-a.created);
+ $("countProducts").textContent=products.length;$("countCats").textContent=cats.length-1;$("countImages").textContent=products.reduce((n,p)=>n+p.images.length,0);
+ $("products").innerHTML=list.length?list.map(p=>`<article class="product"><img src="${p.images[0]||''}" alt=""><h3>${esc(p.name)}</h3><div class="muted">${esc(p.category)} · ${p.images.length} ảnh</div>${p.notes?`<p class="muted">${esc(p.notes)}</p>`:''}<div class="thumbs">${p.images.slice(1,5).map(src=>`<img src="${src}">`).join("")}</div><div class="toolbar" style="margin:12px 0 0"><button class="secondary" data-download="${p.id}">Tải ảnh</button><button class="secondary" data-edit="${p.id}">Sửa</button><button class="secondary" data-delete="${p.id}">Xóa</button></div></article>`).join(""):'<div class="empty">Chưa có sản phẩm. Nhấn “Thêm sản phẩm” để bắt đầu lưu thư viện ảnh.</div>';
+ $("products").querySelectorAll("[data-download]").forEach(b=>b.onclick=()=>{let p=products.find(x=>x.id===b.dataset.download);p.images.forEach((src,i)=>{let a=document.createElement("a");a.href=src;a.download=p.name+"-"+(i+1)+".jpg";a.click()})});
+ $("products").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openEditor(b.dataset.edit));
+ $("products").querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>{if(confirm("Xóa sản phẩm này?")){products=products.filter(p=>p.id!==b.dataset.delete);persist();render()}});
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function openEditor(id=null){editing=id;let p=products.find(x=>x.id===id);$("dialogTitle").textContent=p?"Sửa sản phẩm":"Thêm sản phẩm";$("name").value=p?.name||"";$("category").value=p?.category||"Thuốc trừ sâu";$("notes").value=p?.notes||"";$("images").value="";$("editor").showModal()}
+$("addBtn").onclick=()=>openEditor();$("cancel").onclick=()=>$("editor").close();$("refresh").onclick=render;$("search").oninput=render;$("sort").onchange=render;
+$("productForm").onsubmit=async e=>{e.preventDefault();let p=products.find(x=>x.id===editing), imgs=p?[...p.images]:[];for(const f of $("images").files){imgs.push(await new Promise((res,rej)=>{let r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)}))}
+let item={id:p?.id||crypto.randomUUID(),name:$("name").value.trim(),category:$("category").value,notes:$("notes").value,images:imgs,created:p?.created||Date.now()};if(p)products=products.map(x=>x.id===p.id?item:x);else products.push(item);persist();$("editor").close();render()};
+render();
+</script></body></html>

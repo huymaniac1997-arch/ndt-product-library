@@ -22,8 +22,9 @@
 <label>Thêm hình ảnh (có thể chọn nhiều ảnh)<input id="images" type="file" accept="image/*" multiple></label>
 </div><div class="muted">Ảnh sẽ được lưu trên Supabase và hiển thị cho người xem website.</div><div class="actions" style="margin-top:16px"><button type="button" class="secondary" id="cancel">Hủy</button><button type="submit" id="saveBtn">Lưu sản phẩm</button></div></form></dialog>
 <dialog id="loginDialog"><form method="dialog" id="loginForm"><h2>Đăng nhập quản trị</h2><div class="formgrid"><label>Email quản trị<input id="email" type="email" autocomplete="username" required></label><label>Mật khẩu<input id="password" type="password" autocomplete="current-password" required></label></div><p class="muted">Tài khoản quản trị được tạo trong Supabase. Khách truy cập website không cần đăng nhập.</p><div class="actions"><button type="button" class="secondary" id="loginCancel">Hủy</button><button type="submit" id="loginSubmit">Đăng nhập</button></div></form></dialog>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+(function () {
+  function startApp() {
 // Thông tin dự án Supabase của NDT. Publishable key được thiết kế để dùng ở trình duyệt.
 const SUPABASE_URL = 'https://drdejfnbhcqraxltmjur.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_yR6NUEcKSM5G466EuAAKuw_9mK-xJOB';
@@ -46,5 +47,38 @@ $('loginForm').onsubmit=async e=>{e.preventDefault();$('loginSubmit').disabled=t
 $('logoutBtn').onclick=async()=>{await supabase.auth.signOut();currentUser=null;updateAuthUI();render();setStatus('Đã đăng xuất. Website đang ở chế độ khách xem.')};
 $('productForm').onsubmit=async e=>{e.preventDefault();if(!currentUser){alert('Bạn cần đăng nhập quản trị.');return}const name=$('name').value.trim();if(!name)return;const save=$('saveBtn');save.disabled=true;setStatus('Đang lưu sản phẩm và tải ảnh lên...');try{let productId=editing;const payload={name,category:$('category').value,notes:$('notes').value.trim()};if(productId){const {error}=await supabase.from('products').update(payload).eq('id',productId);if(error)throw error}else{const {data,error}=await supabase.from('products').insert(payload).select('id').single();if(error)throw error;productId=data.id}const files=[...$('images').files];for(const file of files){if(!file.type.startsWith('image/'))continue;const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';const path=productId+'/'+crypto.randomUUID()+'.'+ext;const up=await supabase.storage.from(BUCKET).upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});if(up.error)throw up.error;const row=await supabase.from('product_images').insert({product_id:productId,image_path:path});if(row.error)throw row.error}$('editor').close();await loadProducts()}catch(err){setStatus('Có lỗi khi lưu: '+(err.message||String(err)),true);alert('Lỗi: '+(err.message||String(err)))}finally{save.disabled=false}};
 supabase.auth.getSession().then(({data})=>{currentUser=data.session?.user||null;updateAuthUI();loadProducts()});supabase.auth.onAuthStateChange((_event,session)=>{currentUser=session?.user||null;updateAuthUI();render()});
+  }
+
+  function loadSupabase(urls, index) {
+    if (window.supabase && typeof window.supabase.createClient === 'function') {
+      try { startApp(); }
+      catch (err) {
+        const status = document.getElementById('status');
+        if (status) { status.textContent = 'Không khởi tạo được ứng dụng: ' + (err.message || err); status.classList.add('error'); }
+      }
+      return;
+    }
+    if (index >= urls.length) {
+      const status = document.getElementById('status');
+      if (status) { status.textContent = 'Không tải được thư viện Supabase. Hãy kiểm tra kết nối Internet hoặc thử tải lại trang.'; status.classList.add('error'); }
+      const login = document.getElementById('loginBtn');
+      if (login) login.disabled = true;
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = urls[index];
+    script.onload = function () {
+      if (window.supabase && typeof window.supabase.createClient === 'function') startApp();
+      else loadSupabase(urls, index + 1);
+    };
+    script.onerror = function () { loadSupabase(urls, index + 1); };
+    document.head.appendChild(script);
+  }
+
+  loadSupabase([
+    'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
+    'https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.min.js'
+  ], 0);
+})();
 </script>
 </body></html>
